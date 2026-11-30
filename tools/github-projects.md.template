@@ -68,7 +68,36 @@ Do not encode the type as a label.
 Set the project's structured fields — do not put these in the issue body:
 
 - **Size** — `XS`, `S`, `M`, `L`, `XL` via the project's Size field.
-- **Priority** — `P0`, `P1`, `P2`, `P3` via the project's Priority field.
+- **Priority** — where it lives depends on the account; see [Priority](#priority) below.
+  `P0` to `P3` mean order of need. On an organization issue field with named options,
+  map `P0` to Urgent, `P1` to High, `P2` to Medium and `P3` to Low, and say which
+  mapping you used.
+
+#### Priority
+
+An organization can define Priority as an **organization issue field**. A project can
+then show a Priority field that has no options and refuses `gh project item-edit`.
+Resolve where Priority lives once per session, before you set it:
+
+```bash
+gh project field-list {{PROJECT_ID}} --owner {{ACCOUNT}} --format json
+gh api graphql -f query='{ organization(login:"{{ACCOUNT}}") { issueFields(first:50) {
+  nodes { ... on IssueFieldSingleSelect { id name options { id name } } } } } }'
+```
+
+- **The project's Priority field has options:** set it with `gh project item-edit` (step 5).
+- **It has none, and the organization has a Priority issue field:** set it on the
+  issue, not the board item. Do not add options to the project field.
+
+  ```bash
+  gh api graphql -f query='mutation($i:ID!,$f:ID!,$o:ID!){ setIssueFieldValue(input:{
+    issueId:$i, issueFields:[{fieldId:$f, singleSelectOptionId:$o}]}){ clientMutationId } }' \
+    -f i=<issue-node-id> -f f=<field-id> -f o=<option-id>
+  ```
+
+  `gh project item-list` does not show this value. Read it back with `issueFieldValues`
+  on the issue. Never report Priority as unset from the board listing alone.
+- **Neither exists, or the query fails:** stop and report. Do not create a field.
 
 ### Project board
 
@@ -98,12 +127,13 @@ gh project item-list {{PROJECT_ID}} --owner {{ACCOUNT}} --format json
 
 ```bash
 gh project field-list {{PROJECT_ID}} --owner {{ACCOUNT}} --format json
-# Find the Priority field, the Size field, and the option IDs for the values you want.
+# Find the Size field and its option IDs. For Priority, see "Priority" above.
 ```
 
 #### 5. Set the fields
 
 ```bash
+# Only when Priority is a project field with options (see "Priority" above):
 gh project item-edit --id <item-id> --project-id <project-node-id> \
   --field-id <priority-field-id> --single-select-option-id <option-id>
 
@@ -128,7 +158,7 @@ A spec is a file in the repository: `spec.md` in a feature directory under `spec
 - **Name the directory for the work item:** `specs/<number>-<short-name>`, with the branch `feature/<number>`. If the directory was created before the work item, rename it and update `.specify/feature.json`.
 - **A work item that a person wrote.** Before you replace its body the first time, post the original body as a comment.
 - **A published spec that changed.** Read the body first: `gh issue view <number> --json body`. If it holds text that is not from the spec, a person edited it. Stop, and ask the user which text stays. If not, publish again with `gh issue edit <number> --body-file <file>`.
-- **Size and Priority** go in the project fields, not in the spec. Say which values you chose.
+- **Size and Priority** go in their fields (see [Priority](#priority)), not in the spec. Say which values you chose.
 - `plan.md` and `tasks.md` stay in the repository. Do not copy them to the work item.
 
 ### Milestones
